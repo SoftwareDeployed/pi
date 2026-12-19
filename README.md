@@ -49,7 +49,7 @@ The normal server is `sd-pi`. Paseo uses a separate server per terminal. Set `PI
 1. Press `Alt+h` to focus Neovim. Run `:e README.md` or `:e .` to browse. `Space p` shows the IDE connection; `/ide` in Pi connects manually.
 2. Select code with `V` and `j`, then `Space a`. Use `e` explain, `f` fix, `r` refactor, `t` tests, `d` docs, `w` walkthrough, `o` optimize or `c` custom. Start with empty Pi input: the menu pastes the selection and focuses Pi **without submitting**. Press Enter to send.
 3. Navigate a tour with `:PiWalkNext`, `:PiWalkPrev` and `:PiWalkEnd`. Review a proposed diff in Neovim: `:w` in the proposal accepts it; closing the diff discards it.
-4. `Alt+w` cycles panes, `Alt+h/l` moves left/right, `Alt+a` swaps the main pane with a subagent, and `Ctrl+Space d` detaches. Workers appear in a labeled bottom row. Use `gt` to switch to an incoming review without losing the active draft. `/config:auto-goal status` shows the judge settings.
+4. `Alt+w` cycles panes, `Alt+h/l` moves left/right, `Alt+a` swaps the main pane with a subagent, and `Ctrl+Space d` detaches. Workers appear side by side beneath Pi, leaving Neovim full-height. Use `gt` to switch to an incoming review without losing the active draft. `/config:auto-goal status` shows the judge settings.
 
 Optional TypeScript/Vue servers use the workspace's private prefix:
 
