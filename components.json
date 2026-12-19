@@ -1,0 +1,26 @@
+{
+  "pi-auto-goal-jev": {
+    "repo": "SoftwareDeployed/pi-auto-goal-jev",
+    "commit": "83e28c3e768fac39e7a134b2b9c4f5566a8c6e76",
+    "patch": true,
+    "npm": true
+  },
+  "pi-nvim": {
+    "repo": "SoftwareDeployed/pi-nvim",
+    "commit": "b734608e234a977ab187a617293647af09b1ee1e",
+    "patch": true,
+    "npm": true
+  },
+  "plugin": {
+    "repo": "ldelossa/pi-ide.nvim",
+    "commit": "cf29e652b609ae561023478707e411ecf20ca265"
+  },
+  "navigator": {
+    "repo": "christoomey/vim-tmux-navigator",
+    "commit": "fb217852efb294a50a10507fc8d53709696b6e23"
+  },
+  "reason": {
+    "repo": "reasonml-editor/vim-reason-plus",
+    "commit": "c11a2940f8f3e3915e472c366fe460b0fe008bac"
+  }
+}

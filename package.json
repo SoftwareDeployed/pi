@@ -1,0 +1,20 @@
+{
+  "name": "softwaredeployed-pi-profile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.22.3 <25 || >=26.13.1" },
+  "scripts": { "setup": "node setup.mjs", "test": "node --test tests/*.test.mjs" },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@calesennett/pi-codex-fast": "0.1.16",
+    "@maplezzk/pi-interactive-subagents": "3.16.8",
+    "pi-agent-browser-native": "0.9.83",
+    "pi-better-background-tasks": "0.24.8",
+    "pi-smart-compact": "11.0.0",
+    "pi-smart-memory": "0.1.0",
+    "pi-smart-session": "0.1.0",
+    "pi-usage-meters": "0.6.4",
+    "pi-zai-mcp": "0.2.35"
+  }
+}

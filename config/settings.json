@@ -1,0 +1,7 @@
+{
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6.3-astra",
+  "defaultTools": ["+codemode"],
+  "pi-codex-fast": { "enabled": true, "mode": "fast" },
+  "smartCompact": { "requireApproval": false }
+}

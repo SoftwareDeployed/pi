@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+export PI_CODING_AGENT_DIR=${PI_PROFILE_HOME:-$HOME/.local/share/softwaredeployed-pi/agent}
+export PI_NVIM_CLI="$root/node_modules/.bin/pi" PI_NVIM_BASE="$root/.runtime"
+if [[ $PI_CODING_AGENT_DIR != /* || ! -f "$PI_CODING_AGENT_DIR/settings.json" || ! -x "$PI_NVIM_CLI" ]]; then
+  echo 'Run npm ci and npm run setup with the same absolute PI_PROFILE_HOME first.' >&2
+  exit 1
+fi
+export PATH="$root/bin:$PATH"
+if [[ -n ${TMUX:-} ]]; then
+  export PI_TERMINAL_MUX=tmux
+elif [[ ${1:-} == --workspace || ( $# == 0 && -t 0 && -t 1 && ${PI_PLAIN:-0} != 1 ) ]]; then
+  if [[ ${1:-} == --workspace ]]; then shift; fi
+  for tool in tmux nvim; do
+    command -v "$tool" >/dev/null || { echo "Missing $tool; use PI_PLAIN=1 for plain Pi." >&2; exit 1; }
+  done
+  export PI_NVIM_SESSION=${PI_NVIM_SESSION:-sd-pi${PASEO_TERMINAL_ID:+-$PASEO_TERMINAL_ID}}
+  exec "$PI_NVIM_BASE/pi-nvim/bin/pi-nvim" start "$@"
+fi
+exec "$PI_NVIM_CLI" "$@"

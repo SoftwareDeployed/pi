@@ -1,0 +1,59 @@
+{
+  "enabled": true,
+  "model": "typesafe/jev-latest",
+  "confidenceThreshold": 0.6,
+  "maxAutoContinues": 5,
+  "pauseRules": [
+    {
+      "label": "Interactive walkthrough · user controls navigation",
+      "tools": [
+        "start_walkthrough",
+        "navigate_walkthrough"
+      ],
+      "customTypes": [
+        "pi-ide.walkthrough-note"
+      ]
+    },
+    {
+      "label": "Proposal · awaiting review",
+      "tools": [
+        "edit",
+        "write",
+        "lsp_rename",
+        "lsp_format",
+        "lsp_range_format",
+        "lsp_stage_code_action"
+      ],
+      "resultIncludes": "is pending IDE review. Nothing written yet.",
+      "finalIncludesAny": [
+        "pending IDE review",
+        "pending Neovim review",
+        "pending your approval",
+        "awaiting your approval",
+        "awaiting review",
+        "pending review",
+        "staged for review"
+      ]
+    },
+    {
+      "label": "Proposal · respecting rejection",
+      "tools": [
+        "edit",
+        "write",
+        "lsp_rename",
+        "lsp_format",
+        "lsp_range_format",
+        "lsp_stage_code_action"
+      ],
+      "resultIncludes": "is pending IDE review. Nothing written yet.",
+      "finalIncludesAny": [
+        "was discarded",
+        "explicitly discarded",
+        "discarded edit",
+        "you discarded",
+        "you rejected",
+        "was rejected"
+      ]
+    }
+  ]
+}

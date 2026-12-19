@@ -1,0 +1,332 @@
+diff --git a/locales/index.json b/locales/index.json
+index 76cab89..3ec59e6 100644
+--- a/locales/index.json
++++ b/locales/index.json
+@@ -279,6 +279,14 @@
+     "zh-CN": "⚖️ 判定失败",
+     "en-US": "⚖️ judge failed"
+   },
++  "statusPause": {
++    "zh-CN": "⚖️ 跳过判定 · {label}",
++    "en-US": "⚖️ judgement skipped · {label}"
++  },
++  "interactivePauseRule": {
++    "zh-CN": "交互流程按用户要求的步幅判定。完成用户要求的当前一步、等待必要的外部决定或尊重用户明确拒绝的操作，可以停止。不要要求重做被拒绝的操作。普通多步任务中未完成的独立工作仍须继续。",
++    "en-US": "Judge the requested unit of work. In a user-paced interaction, completing the requested step is enough. Respect a required external decision or an explicit rejection; do not insist on retrying rejected work. This does not excuse unrelated unfinished tasks or unsolicited confirmation requests."
++  },
+   "statusCanceled": {
+     "zh-CN": "⚖️ 已打断 · 未判定",
+     "en-US": "⚖️ interrupted · not judged"
+diff --git a/src/config.ts b/src/config.ts
+index ee138cd..b2ee28b 100644
+--- a/src/config.ts
++++ b/src/config.ts
+@@ -12,7 +12,45 @@ const FILE_NOT_FOUND_CODE = "ENOENT";
+ export type ForcedDecision = "auto" | "continue" | "stop";
+ 
+ /** pi-auto-goal 配置；字段含义见 config.example.json 与 SKILL.md。 */
++export interface PauseRule {
++  label: string;
++  tools?: string[];
++  customTypes?: string[];
++  resultIncludes?: string;
++  finalIncludesAny?: string[];
++}
++
++function parsePauseRules(value: unknown): PauseRule[] {
++  if (!Array.isArray(value)) throw new Error("pauseRules must be an array");
++  return value.map((raw, index) => {
++    const field = "pauseRules[" + index + "]";
++    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(field + " must be an object");
++    for (const key of Object.keys(raw)) {
++      if (!["label", "tools", "customTypes", "resultIncludes", "finalIncludesAny"].includes(key)) {
++        throw new Error(field + " unknown field: " + key);
++      }
++    }
++    if (typeof raw.label !== "string" || !raw.label.trim() || /[\r\n]/.test(raw.label)) {
++      throw new Error(field + " needs a single-line label");
++    }
++    for (const key of ["tools", "customTypes", "finalIncludesAny"]) {
++      const list = raw[key];
++      if (list !== undefined && (!Array.isArray(list) || !list.length ||
++          list.some((s: unknown) => typeof s !== "string" || !s.trim()))) {
++        throw new Error(field + "." + key + " must contain non-empty strings");
++      }
++    }
++    if (!raw.tools && !raw.customTypes) throw new Error(field + " needs tools or customTypes");
++    if (raw.resultIncludes !== undefined &&
++        (!raw.tools || raw.customTypes || typeof raw.resultIncludes !== "string" || !raw.resultIncludes.trim())) {
++      throw new Error(field + ".resultIncludes requires a nonempty string and a tools-only rule");
++    }
++    return raw;
++  });
++}
++
+ export interface AutoGoalConfig {
++  pauseRules: PauseRule[];
+   /** 是否启用提前停止判定。 */
+   enabled: boolean;
+   /** 判定模型 "provider/modelId"；空字符串表示复用当前会话模型。 */
+@@ -87,6 +125,7 @@ const TIMEOUT_SECONDS_MAX = 600;
+ 
+ /** 默认配置；未写配置文件时全部字段取这里的值。 */
+ export const DEFAULT_AUTO_GOAL_CONFIG: AutoGoalConfig = {
++  pauseRules: [],
+   enabled: true,
+   model: "",
+   maxAutoContinues: DEFAULT_MAX_AUTO_CONTINUES,
+@@ -120,6 +159,7 @@ const BOUNDED_INTEGER_FIELDS: ReadonlyArray<{
+ const STRING_FIELDS = ["model", "continueMessageTemplate"] as const;
+ /** 全部合法字段名；出现其它键即视为配置错误。 */
+ const KNOWN_FIELDS = new Set([
++  "pauseRules",
+   ...BOOLEAN_FIELDS,
+   ...POSITIVE_INTEGER_FIELDS,
+   ...NON_NEGATIVE_INTEGER_FIELDS,
+@@ -202,6 +242,7 @@ export function parseConfig(value: unknown): AutoGoalConfig {
+   }
+ 
+   const config: AutoGoalConfig = { ...DEFAULT_AUTO_GOAL_CONFIG };
++  if (raw.pauseRules !== undefined) config.pauseRules = parsePauseRules(raw.pauseRules);
+   for (const key of BOOLEAN_FIELDS) {
+     const booleanValue = raw[key];
+     if (booleanValue === undefined) continue;
+diff --git a/src/evaluate.ts b/src/evaluate.ts
+index 6ae2cbf..b8d568a 100644
+--- a/src/evaluate.ts
++++ b/src/evaluate.ts
+@@ -65,7 +65,7 @@ export const STOP_SKIP_BUDGET = "budget" as const;
+ export const STOP_SKIP_CANCELED = "canceled" as const;
+ 
+ /** 跳过判定的原因码；调用方据此决定提示文案。 */
+-export type StopSkipCode = typeof STOP_SKIP_BUDGET | typeof STOP_SKIP_CANCELED;
++export type StopSkipCode = typeof STOP_SKIP_BUDGET | typeof STOP_SKIP_CANCELED | "pause";
+ 
+ /** 一次判定的结果。 */
+ export type StopOutcome =
+@@ -79,7 +79,7 @@ export type StopOutcome =
+     budget: string;
+   }
+   | { kind: "stop"; reason: string; confidence: number }
+-  | { kind: "skipped"; code: StopSkipCode; used: number; limit: number; budget: string }
++  | { kind: "skipped"; code: StopSkipCode; label?: string; used: number; limit: number; budget: string }
+   | { kind: "failed"; error: string };
+ 
+ /** 判定所需的全部输入。 */
+@@ -172,6 +172,13 @@ export async function evaluateStop({
+     };
+   }
+ 
++  if (snapshot.pauseLabel) {
++    return {
++      kind: "skipped", code: "pause", label: snapshot.pauseLabel,
++      used, limit: config.maxAutoContinues, budget: formatBudget(config.maxAutoContinues, used),
++    };
++  }
++
+   const judged = await resolveVerdict({ snapshot, config, judge, signal });
+   if (judged.kind === "canceled") {
+     return {
+diff --git a/src/index.ts b/src/index.ts
+index 0010135..ef9c098 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -358,6 +358,7 @@ function registerStopJudgement(pi: ExtensionAPI, runtime: AutoGoalRuntime): void
+       maxToolTraceEntries: runtime.config.maxToolTraceEntries,
+       maxUserAnswerChars: runtime.config.maxUserAnswerChars,
+       includeToolTrace: runtime.config.includeToolTrace,
++      pauseRules: runtime.config.pauseRules,
+     });
+     if (!snapshot?.userRequest) return;
+ 
+diff --git a/src/session-context.ts b/src/session-context.ts
+index fcc5e9c..7a30dd5 100644
+--- a/src/session-context.ts
++++ b/src/session-context.ts
+@@ -5,6 +5,8 @@
+  */
+ 
+ /** 工具调用参数摘要的字符上限，避免 edit/write 全文挤占判定上下文。 */
++import type { PauseRule } from "./config.ts";
++
+ const TOOL_ARGUMENT_CHARS = 160;
+ /** 工具轨迹单行前缀，保持判定提示词里的人类可读性。 */
+ const TOOL_TRACE_PREFIX = "- ";
+@@ -19,6 +21,7 @@ const USER_ANSWER_TOOL_NAMES: ReadonlySet<string> = new Set(["ask_user_question"
+ 
+ /** 会话条目中与本次提取相关的最小结构。 */
+ type EntryLike = {
++  customType?: unknown;
+   type?: unknown;
+   message?: {
+     role?: unknown;
+@@ -26,6 +29,7 @@ type EntryLike = {
+     stopReason?: unknown;
+     /** 工具结果条目上的工具名，用来识别提问类工具。 */
+     toolName?: unknown;
++    isError?: unknown;
+   };
+ };
+ 
+@@ -37,6 +41,7 @@ type ToolCallLike = { type?: unknown; name?: unknown; arguments?: unknown };
+ 
+ /** 提取本轮快照时可调参数。 */
+ export interface TurnSnapshotOptions {
++  pauseRules?: readonly PauseRule[];
+   /** 用户请求截断长度。 */
+   maxUserRequestChars: number;
+   /** agent 最后输出截断长度。 */
+@@ -51,6 +56,7 @@ export interface TurnSnapshotOptions {
+ 
+ /** 判定模型需要的本轮上下文。 */
+ export interface TurnSnapshot {
++  pauseLabel?: string;
+   /** 用户本轮的原始请求（已截断）。 */
+   userRequest: string;
+   /**
+@@ -198,6 +204,39 @@ function findFinalAssistantOutput(entries: readonly EntryLike[], fromIndex: numb
+ }
+ 
+ /** 收集下标之后的工具调用摘要行，只保留最后 N 条。 */
++// Inspect session events, not the optional model trace. Bare event rules only
++// match at the last tool boundary. A final-text condition can corroborate an
++// earlier event in the same user request, even after an automatic retry.
++function findPause(
++  entries: readonly EntryLike[], userIndex: number, rules: readonly PauseRule[], output: string,
++): string | undefined {
++  if (!rules.length || readLastAssistantStopReason(entries) !== "stop") return;
++  const final = output.toLowerCase();
++  let pastBoundary = false;
++  let seenFinal = false;
++  for (let i = entries.length - 1; i > userIndex; i--) {
++    const entry = entries[i];
++    if (isMessageEntry(entry, "assistant")) {
++      if (seenFinal && entry.message?.stopReason !== "toolUse") pastBoundary = true;
++      seenFinal = true;
++      continue;
++    }
++    const tool = isMessageEntry(entry, TOOL_RESULT_ROLE);
++    const custom = entry.type === "custom_message" && typeof entry.customType === "string";
++    if (!tool && !custom) continue;
++    const name = entry.message?.toolName;
++    for (const rule of rules) {
++      if (rule.finalIncludesAny) {
++        if (!rule.finalIncludesAny.some(text => final.includes(text.toLowerCase()))) continue;
++      } else if (pastBoundary) continue;
++      if (custom && rule.customTypes?.includes(String(entry.customType))) return rule.label;
++      if (!tool || entry.message?.isError !== false || typeof name !== "string" || !rule.tools?.includes(name)) continue;
++      if (!rule.resultIncludes || getTextContent(entry.message.content).includes(rule.resultIncludes)) return rule.label;
++    }
++    if (tool) pastBoundary = true;
++  }
++}
++
+ function collectToolTrace(entries: readonly EntryLike[], fromIndex: number, limit: number): string[] {
+   if (limit <= 0) return [];
+   const lines: string[] = [];
+@@ -233,6 +272,7 @@ export function collectTurnSnapshot(
+   );
+ 
+   return {
++    pauseLabel: findPause(entries, lastUserIndex, options.pauseRules ?? [], finalOutput),
+     userRequest,
+     userAnswers: collectUserAnswers(entries, lastUserIndex, options.maxUserAnswerChars),
+     finalOutput,
+diff --git a/src/verdict-notice.ts b/src/verdict-notice.ts
+index 91ed1ef..0615954 100644
+--- a/src/verdict-notice.ts
++++ b/src/verdict-notice.ts
+@@ -88,6 +88,7 @@ export function buildVerdictNotice(outcome: StopOutcome, sentMessage?: string):
+         confidence: formatConfidence(outcome.confidence),
+       }), [i18n.t("detailReason", { reason: oneLine(outcome.reason) })]);
+     case "skipped":
++      if (outcome.code === "pause") return notice("dim", i18n.t("statusPause", { label: outcome.label ?? "" }), []);
+       return outcome.code === STOP_SKIP_BUDGET
+         ? notice("dim", i18n.t("statusBudget", { budget: outcome.budget }), [
+           i18n.t("detailBudget", { budget: outcome.budget }),
+diff --git a/src/verdict.ts b/src/verdict.ts
+index e4f567c..cdcb48b 100644
+--- a/src/verdict.ts
++++ b/src/verdict.ts
+@@ -68,7 +68,7 @@ export type StopVerdictRequester = (request: JudgeRequest) => Promise<StopVerdic
+ 
+ /** 构造判定系统提示词。 */
+ export function buildJudgeSystemPrompt(): string {
+-  return i18n.t("judgeSystemPrompt");
++  return i18n.t("judgeSystemPrompt") + "\n\n" + i18n.t("interactivePauseRule");
+ }
+ 
+ /** 把工具轨迹渲染成提示词文本块；未收集时说明原因，收集到空时说明本轮无调用。 */
+diff --git a/tests/pause-rules.test.ts b/tests/pause-rules.test.ts
+new file mode 100644
+index 0000000..0a7fd00
+--- /dev/null
++++ b/tests/pause-rules.test.ts
+@@ -0,0 +1,67 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { parseConfig } from "../src/config.ts";
++import { evaluateStop } from "../src/evaluate.ts";
++import { collectTurnSnapshot } from "../src/session-context.ts";
++import { buildVerdictNotice } from "../src/verdict-notice.ts";
++
++const config = parseConfig({ pauseRules: [
++  { label: "Guided step", tools: ["start_walkthrough", "navigate_walkthrough"], customTypes: ["pi-ide.walkthrough-note"] },
++  { label: "Review", tools: ["edit"], resultIncludes: "pending IDE review", finalIncludesAny: ["pending review", "was discarded"] },
++] });
++const user = { type: "message", message: { role: "user", content: "next" } };
++const note = { type: "custom_message", customType: "pi-ide.walkthrough-note" };
++const result = (toolName: string, content = "", isError = false) =>
++  ({ type: "message", message: { role: "toolResult", toolName, content: [{ type: "text", text: content }], isError } });
++const answer = (content: string, stopReason = "stop") =>
++  ({ type: "message", message: { role: "assistant", stopReason, content } });
++const walk = result("navigate_walkthrough");
++const staged = result("edit", "Proposed change is pending IDE review. Nothing written yet.");
++const snapshot = (...events: Parameters<typeof collectTurnSnapshot>[0]) =>
++  collectTurnSnapshot([user, ...events], config)!;
++
++test("a configured pause bypasses the judge without consuming a continuation", async () => {
++  for (const entry of [walk, note, result("start_walkthrough")]) {
++    let calls = 0;
++    const outcome = await evaluateStop({
++      config, snapshot: snapshot(entry, answer("Stop 3/8")), used: 1,
++      judge: async () => { calls++; throw new Error("unexpected call"); },
++    });
++    assert.equal(calls, 0);
++    assert.ok(outcome.kind === "skipped" && outcome.code === "pause");
++    assert.equal(outcome.used, 1);
++    assert.match(buildVerdictNotice(outcome).text, /Guided step/);
++  }
++});
++
++test("review evidence needs both a successful event and matching final answer", () => {
++  assert.equal(snapshot(staged, result("test"), answer("Pending review")).pauseLabel, "Review");
++  assert.equal(snapshot(staged, answer("Pending review"), answer("It was discarded")).pauseLabel, "Review");
++  assert.equal(snapshot(staged, user, answer("It was discarded")).pauseLabel, undefined);
++  assert.equal(snapshot(staged, answer("I still need to run tests")).pauseLabel, undefined);
++  assert.equal(snapshot(result("edit", "saved"), answer("Pending review")).pauseLabel, undefined);
++  assert.equal(snapshot(result("bash", "pending IDE review"), answer("Pending review")).pauseLabel, undefined);
++});
++
++test("failed, stale, truncated and unconfigured events do not exempt ordinary work", async () => {
++  for (const turn of [
++    snapshot(result("navigate_walkthrough", "failed", true), answer("failed")),
++    snapshot(walk, note, result("bash"), answer("unfinished")),
++    snapshot(walk, answer("done"), answer("unfinished")),
++    snapshot(walk, user, answer("unfinished")),
++    snapshot(walk, answer("truncated", "length")),
++    collectTurnSnapshot([user, walk, answer("stop")], parseConfig({}))!,
++  ]) {
++    const outcome = await evaluateStop({ snapshot: turn, config, used: 0,
++      judge: async () => ({ decision: "continue", confidence: 1, reason: "unfinished" }) });
++    assert.equal(outcome.kind, "continue");
++  }
++});
++
++test("invalid pause rules fail closed", () => {
++  for (const rule of [{}, { finalIncludesAny: ["pending"] }, { tools: [] },
++    { tools: ["edit"], resultIncludes: "" }, { customTypes: ["event"], resultIncludes: "text" },
++    { tools: ["edit"], finalIncludesAny: [" "] }, { tools: ["edit"], typo: true }]) {
++    assert.throws(() => parseConfig({ pauseRules: [{ label: "test", ...rule }] }), /pauseRules/);
++  }
++});

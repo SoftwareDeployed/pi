@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "cloudflare": { "url": "https://mcp.cloudflare.com/mcp" },
+    "searxncrawl": { "url": "https://example.invalid/mcp" }
+  }
+}
