@@ -28,6 +28,9 @@
       "finalIncludesAny": [
         "pending IDE review",
         "pending Neovim review",
+        "ready for Neovim review",
+        "ready for IDE review",
+        "save the pending proposals",
         "pending your approval",
         "awaiting your approval",
         "awaiting review",

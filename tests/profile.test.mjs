@@ -19,6 +19,11 @@ test('isolated profile installs all packages, retains edits, and uses the pinned
   assert.equal(settings.packages.length, Object.keys(read(join(root, 'package.json')).dependencies).length + 1);
   for (const path of settings.packages) assert.ok(existsSync(join(path, 'package.json')), path);
   assert.deepEqual(read(join(agent, 'extensions/pi-auto-goal/config.json')), read(join(root, 'config/auto-goal.json')));
+  const workers = read(join(agent, 'extensions/pi-interactive-subagents/config.json'));
+  assert.ok(existsSync(workers.subagentExtensions[0]));
+  assert.ok(settings.extensions.some(path => path.endsWith('/review-guard.ts') && existsSync(path)));
+  const ide = join(root, '.runtime/pi-nvim/node_modules/@ldelossa/pi-ide/reviews.ts');
+  assert.match(readFileSync(ide, 'utf8'), /approved and saved/);
   settings.defaultModel = 'local-choice';
   writeFileSync(file, JSON.stringify(settings));
   setup();
@@ -42,6 +47,7 @@ test('the public rules distinguish navigation, reviews and ordinary tasks', asyn
   assert.equal(label('navigate_walkthrough', 'error', 'Failed', true), undefined);
   const proposal = 'Proposed change for demo.ts is pending IDE review. Nothing written yet.';
   assert.match(label('edit', proposal, 'Pending Neovim review'), /awaiting/);
+  assert.match(label('write', proposal, 'Changes are ready for Neovim review.'), /awaiting/);
   assert.match(label('edit', proposal, 'The edit was discarded.'), /rejection/);
   assert.equal(label('edit', 'saved', 'Pending review'), undefined);
   assert.equal(label('bash', proposal, 'Pending review'), undefined);

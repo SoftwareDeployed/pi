@@ -64,6 +64,10 @@ settings.packages = [
   ...packages,
   join(runtime, 'pi-nvim/node_modules/@ldelossa/pi-ide'),
 ];
+settings.extensions = [...(settings.extensions ?? []), join(runtime, 'pi-nvim/review-guard.ts')];
+await seed('extensions/pi-interactive-subagents/config.json', {
+  subagentExtensions: [join(runtime, 'pi-nvim/subagent-review.ts')],
+});
 await seed('extensions/pi-auto-goal/config.json', await json('config/auto-goal.json'));
 await seed('extensions/pi-extensions-i18n/config.json', { locale: 'en-US' });
 await seed('settings.json', settings);

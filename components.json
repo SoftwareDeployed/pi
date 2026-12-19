@@ -6,7 +6,7 @@
   },
   "pi-nvim": {
     "repo": "SoftwareDeployed/pi-nvim",
-    "commit": "0722b2eb54a5dfd6dbff29e097b4f91074b9b35f",
+    "commit": "6ffc027b451d64819722c730e397455495e7ee10",
     "npm": true
   },
   "plugin": {
