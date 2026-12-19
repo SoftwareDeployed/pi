@@ -4,7 +4,7 @@ A reproducible Linux profile for [Pi](https://pi.dev) with an optional Neovim + 
 
 ## Quick start
 
-Use a permanent checkout. Install Git, Bash, npm and Node.js **24.22.3+ on the 24.x line or 26.13.1+**. The split workspace also needs tmux (3.4 recommended) and Neovim 0.11+ on PATH. Review the pinned packages and patches first: Pi extensions run code as your user.
+Use a permanent checkout. Install Git, Bash, npm and Node.js **24.22.3+ on the 24.x line or 26.13.1+**. The split workspace also needs tmux (3.4 recommended) and Neovim 0.11+ on PATH. Review the pinned packages and component revisions first: Pi extensions run code as your user.
 
 ```bash
 git clone https://github.com/SoftwareDeployed/pi.git "$HOME/projects/pi"
@@ -61,7 +61,7 @@ For PHP or OCaml, put `intelephense` or `ocamllsp` on PATH. Check `:checkhealth 
 
 ## Files, updates and removal
 
-- `npm ci` installs the CLI and npm extensions locally using [package-lock.json](package-lock.json). `npm run setup` fetches [five pinned Git revisions](components.json) into `.runtime/`, applies [profile patches](patches/) and installs component dependencies. The patches carry the visual menu, launcher changes and generic pause guard until the component pins include them. No other checkout is modified.
+- `npm ci` installs the CLI and npm extensions locally using [package-lock.json](package-lock.json). `npm run setup` fetches [five pinned Git revisions](components.json) into `.runtime/` and installs component dependencies. The visual menu, launcher changes and generic pause guard are included in the pinned component repositories; no local patches are needed. No other checkout is modified.
 - Settings are seeded **only when absent** in `~/.local/share/softwaredeployed-pi/agent`, separate from `~/.pi/agent`. To use another directory, export an absolute `PI_PROFILE_HOME` before setup and keep it set when launching. Use a fresh directory, not an existing Pi installation. Pi authentication and sessions live there. Existing environment variables and shared system skills can still affect Pi.
 - Runtime settings contain absolute paths. If moving the checkout, back up and regenerate `settings.json`. To update, stop the workspace, pull the hub, move `.runtime` aside, then repeat `npm ci`, `npm run setup` and `npm test`. Compare [config templates](config/) with your installed settings; existing files are not overwritten. Use `/reload` after manual configuration changes. Don't use `pi update` to manage these local pins.
 - To uninstall, remove the Bash function and Paseo profile changes, stop the profile's tmux sessions and remove the checkout. Keep the profile directory if you want to retain session history and credentials.

@@ -1,14 +1,12 @@
 {
   "pi-auto-goal-jev": {
     "repo": "SoftwareDeployed/pi-auto-goal-jev",
-    "commit": "83e28c3e768fac39e7a134b2b9c4f5566a8c6e76",
-    "patch": true,
+    "commit": "a85d6253659a61a9d8471fb31a971134ac410ff7",
     "npm": true
   },
   "pi-nvim": {
     "repo": "SoftwareDeployed/pi-nvim",
-    "commit": "b734608e234a977ab187a617293647af09b1ee1e",
-    "patch": true,
+    "commit": "0722b2eb54a5dfd6dbff29e097b4f91074b9b35f",
     "npm": true
   },
   "plugin": {

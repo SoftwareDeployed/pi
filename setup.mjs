@@ -15,9 +15,8 @@ if (!agent.startsWith('/')) throw new Error('PI_PROFILE_HOME must be absolute');
 if (!existsSync(join(root, 'node_modules/.bin/pi'))) throw new Error('Run npm ci first');
 await mkdir(runtime, { recursive: true });
 
-async function install([name, { repo, commit, patch, npm }]) {
+async function install([name, { repo, commit, npm }]) {
   const dest = join(runtime, name);
-  const patchPath = join(root, 'patches', name + '.patch');
   const existing = existsSync(dest);
   const cwd = existing ? dest : await mkdtemp(join(runtime, 'install-'));
   const git = (...args) => exec('git', args, { cwd });
@@ -26,12 +25,10 @@ async function install([name, { repo, commit, patch, npm }]) {
       await git('init', '-q');
       await git('fetch', '-q', '--depth=1', 'https://github.com/' + repo + '.git', commit);
       await git('checkout', '-q', '--detach', commit);
-      if (patch) await git('apply', patchPath);
     }
     if ((await git('rev-parse', 'HEAD')).stdout.trim() !== commit) {
       throw new Error('Unexpected component revision: ' + name + '. Move .runtime aside and rerun setup.');
     }
-    if (patch) await git('apply', '--reverse', '--check', patchPath);
     if (npm && !existing) {
       await exec('npm', ['ci', '--omit=dev', '--legacy-peer-deps', '--no-audit', '--no-fund'], { cwd });
     }
